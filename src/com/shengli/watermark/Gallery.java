@@ -3,6 +3,8 @@ package com.shengli.watermark;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentUris;
+import android.content.ContentValues;
+import android.os.Environment;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -27,6 +29,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -226,11 +229,16 @@ public class Gallery {
         bar.setBackgroundColor(Color.argb(120, 0, 0, 0));
         Button share = pill("分享", "#2F5BFF");
         share.setOnClickListener(v -> share());
+        Button edit = pill("Aa 加字", "#333333");
+        edit.setOnClickListener(v -> editText());
         Button del = pill("删除", "#444444");
         del.setOnClickListener(v -> confirmDelete());
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(46), 1);
-        bp.rightMargin = dp(12);
-        bar.addView(share, bp);
+        bp.rightMargin = dp(10);
+        LinearLayout.LayoutParams bp2 = new LinearLayout.LayoutParams(0, dp(46), 1);
+        bp2.rightMargin = dp(10);
+        bar.addView(edit, bp);
+        bar.addView(share, bp2);
         bar.addView(del, new LinearLayout.LayoutParams(0, dp(46), 1));
         viewer.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
@@ -256,7 +264,9 @@ public class Gallery {
         });
     }
 
-    private Bitmap decode(Uri u, int max) {
+    private Bitmap decode(Uri u, int max) { return decode(u, max, false); }
+
+    private Bitmap decode(Uri u, int max, boolean mutable) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
@@ -265,10 +275,94 @@ public class Gallery {
             while (Math.max(o.outWidth, o.outHeight) / s > max) s *= 2;
             o = new BitmapFactory.Options();
             o.inSampleSize = s;
+            o.inMutable = mutable;
             try (InputStream in = act.getContentResolver().openInputStream(u)) { return BitmapFactory.decodeStream(in, null, o); }
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // ---------- 已保存照片加字 ----------
+    private boolean editing;
+
+    /** 给相册里已保存的照片加字：另存为一张新照片，原图不动（原图的防伪记录也不受影响）。 */
+    private void editText() {
+        if (editing || uris.isEmpty()) return;
+        editing = true;
+        final Uri src = uris.get(cur);
+        final long t = times.get(cur);
+        android.widget.Toast.makeText(act, "正在打开…", android.widget.Toast.LENGTH_SHORT).show();
+        pool.execute(() -> {
+            Bitmap b = decodeFull(src);
+            ui.post(() -> {
+                if (b == null) {
+                    editing = false;
+                    android.widget.Toast.makeText(act, "打不开这张照片", android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new PhotoEditor(act, root, b, out -> saveCopy(out, t),
+                        () -> { b.recycle(); editing = false; }).forSavedPhoto().show();
+            });
+        });
+    }
+
+    /** 按原尺寸解码（长边最多 4096），可写。 */
+    private Bitmap decodeFull(Uri u) {
+        Bitmap b = decode(u, 4096, true);
+        if (b != null && !b.isMutable()) {
+            Bitmap m = b.copy(Bitmap.Config.ARGB_8888, true);
+            b.recycle();
+            b = m;
+        }
+        return b;
+    }
+
+    private void saveCopy(Bitmap bmp, long origTime) {
+        android.widget.Toast.makeText(act, "正在保存…", android.widget.Toast.LENGTH_SHORT).show();
+        pool.execute(() -> {
+            Uri nu = null;
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.Images.Media.DISPLAY_NAME, "水印相机_"
+                        + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(System.currentTimeMillis()) + "_加字.jpg");
+                cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                // 拍摄时间沿用原图（+1 毫秒），新图排在原图旁边
+                cv.put(MediaStore.Images.Media.DATE_TAKEN, origTime + 1);
+                cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/水印相机");
+                nu = act.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                if (nu != null) {
+                    try (OutputStream os = act.getContentResolver().openOutputStream(nu)) {
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 99, os);
+                    }
+                }
+            } catch (Exception e) {
+                if (nu != null) try { act.getContentResolver().delete(nu, null, null); } catch (Exception ignored) { }
+                nu = null;
+            }
+            bmp.recycle();
+            final Uri saved = nu;
+            ui.post(() -> {
+                editing = false;
+                if (saved == null) {
+                    android.widget.Toast.makeText(act, "保存失败", android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                android.widget.Toast.makeText(act, "已另存为新照片", android.widget.Toast.LENGTH_SHORT).show();
+                onChanged.changed();
+                if (grid != null) {
+                    ScrollView sv = (ScrollView) grid.getChildAt(1);
+                    fill((LinearLayout) sv.getChildAt(0));
+                } else {
+                    uris.clear();
+                    times.clear();
+                    uris.addAll(query(act, times));
+                }
+                long id = ContentUris.parseId(saved);
+                for (int i = 0; i < uris.size(); i++)
+                    if (ContentUris.parseId(uris.get(i)) == id) { cur = i; break; }
+                if (viewer != null && viewer.getParent() != null) load();
+            });
+        });
     }
 
     private void share() {

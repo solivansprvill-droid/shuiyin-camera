@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>水印相机 — 开源无广告安卓打卡水印相机</title>
+  <meta name="description" content="水印相机是开源、无广告、无会员的安卓工作打卡相机。取景实时叠水印，拍摄时间不可改，真实定位才生成 12 位防伪码。照片不上传，记录只留在本机。">
+  <meta name="theme-color" content="#12160d">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="水印相机 — 开源无广告安卓打卡水印相机">
+  <meta property="og:description" content="取景实时水印。时间不能改。真实定位才给防伪码。无广告，无会员，不上传照片。">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <style>
+    :root {
+      --ink: #12160d;
+      --ink-2: #1c2414;
+      --paper: #f4f0e6;
+      --paper-2: #e8e2d4;
+      --amber: #ffc107;
+      --amber-ink: #3a2d00;
+      --slate: #546380;
+      --muted: #6d685c;
+      --line: rgba(18, 22, 13, 0.14);
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      --num: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+      --max: 1120px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+    a { color: inherit; }
+    img, svg { display: block; max-width: 100%; }
+    button, input { font: inherit; }
+    :focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 3px;
+    }
+
+    .skip {
+      position: absolute;
+      left: 12px;
+      top: -40px;
+      background: var(--amber);
+      color: var(--ink);
+      padding: 8px 12px;
+      z-index: 20;
+    }
+    .skip:focus { top: 12px; }
+
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 28px;
+      background: rgba(18, 22, 13, 0.92);
+      color: var(--paper);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(255, 193, 7, 0.28);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .brand svg { width: 28px; height: 28px; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+    .nav-links a {
+      text-decoration: none;
+      font-size: 14px;
+      color: #e7e1d4;
+    }
+    .nav-links a:hover { color: var(--amber); }
+    .nav-cta {
+      background: var(--amber);
+      color: var(--amber-ink) !important;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+      padding: 8px 14px;
+    }
+    .menu-btn {
+      display: none;
+      background: transparent;
+      color: var(--paper);
+      border: 1px solid rgba(243, 239, 228, 0.35);
+      padding: 6px 10px;
+    }
+
+    .hero {
+      background:
+        radial-gradient(ellipse at 78% 12%, rgba(255, 193, 7, 0.16), transparent 36%),
+        linear-gradient(165deg, #1a2114 0%, #12160d 58%, #241c0c 100%);
+      color: var(--paper);
+      overflow: hidden;
+    }
+    .hero-inner {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 72px 28px 80px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .chip {
+      border: 1px solid rgba(255, 193, 7, 0.45);
+      color: var(--amber);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      padding: 4px 8px;
+      font-family: var(--num);
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(36px, 5vw, 62px);
+      line-height: 1.08;
+      font-weight: 760;
+      letter-spacing: -0.03em;
+    }
+    .lede {
+      margin: 0 0 28px;
+      max-width: 38em;
+      font-size: 18px;
+      color: #ddd6c6;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 18px;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    .btn-amber { background: var(--amber); color: var(--amber-ink); }
+    .btn-amber:hover { background: #ffd24d; }
+    .btn-ghost {
+      color: var(--paper);
+      border: 1px solid rgba(243, 239, 228, 0.4);
+    }
+    .btn-ghost:hover { border-color: var(--amber); color: var(--amber); }
+    .btn-ink { background: var(--ink); color: var(--paper); }
+    .btn-ink:hover { background: #2a3320; }
+    .fine {
+      margin: 16px 0 0;
+      color: #b7b09f;
+      font-size: 13px;
+    }
+
+    .phone-wrap { display: flex; justify-content: center; }
+    .phone {
+      width: min(340px, 100%);
+      background: #070707;
+      border: 3px solid #2c2c2c;
+      border-radius: 36px;
+      padding: 14px 12px 16px;
+      box-shadow: 14px 16px 0 var(--amber);
+    }
+    .topbar, .bottombar {
+      display: flex;
+      align-items: center;
+      color: #fff;
+    }
+    .topbar {
+      height: 40px;
+      justify-content: space-between;
+      padding: 0 8px;
+      font-weight: 700;
+    }
+    .topbar span { font-size: 15px; }
+    .ghost-btn {
+      border: 0;
+      background: transparent;
+      color: #fff;
+      font-size: 13px;
+      padding: 4px 2px;
+    }
+    .vf {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      overflow: hidden;
+      background: #8d7348;
+    }
+    .status-line {
+      text-align: center;
+      color: #ddd;
+      font-size: 12px;
+      padding: 7px 8px 4px;
+    }
+    .bottombar {
+      height: 92px;
+      justify-content: space-between;
+      padding: 0 10px;
+    }
+    .thumb {
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      background:
+        linear-gradient(160deg, #8aa4b8 0%, #c9b48a 55%, #6d5a38 100%);
+      border: 1px solid #333;
+    }
+    .shutter {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: #fff;
+      border: 5px solid #888;
+    }
+    .edit-text {
+      width: 60px;
+      text-align: center;
+      color: #fff;
+    }
+    .edit-text b { display: block; font-size: 20px; line-height: 1; }
+    .edit-text small { font-size: 11px; }
+
+    .wm-left, .wm-right {
+      position: absolute;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+    }
+    .wm-left { left: 8px; bottom: 8px; width: 68%; }
+    .wm-right { right: 8px; bottom: 8px; text-align: right; }
+    .time-row { display: flex; align-items: center; }
+    .tbox {
+      width: 34px;
+      height: 36px;
+      border-radius: 4px;
+      background: rgba(84, 99, 128, 0.84);
+      display: grid;
+      place-items: center;
+      font-family: var(--num);
+      font-weight: 700;
+      font-size: 16px;
+      text-shadow: none;
+    }
+    .colon {
+      width: 12px;
+      text-align: center;
+      font-family: var(--num);
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .wm-date { margin-top: 6px; font-weight: 700; font-size: 13px; }
+    .yline { height: 3px; background: #ffc107; margin: 6px 0 7px; }
+    .wm-row { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; margin-top: 3px; }
+    .wm-row span:last-child { min-width: 0; }
+    .brand-name { font-weight: 700; font-size: 16px; }
+    .badge {
+      display: inline-block;
+      margin-top: 6px;
+      background: #fff;
+      color: #282828;
+      text-shadow: none;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 3px;
+      padding: 3px 7px;
+    }
+    .fake-code { margin-top: 6px; font-size: 11px; font-family: var(--num); letter-spacing: 0.04em; }
+    .caption {
+      margin: 14px 0 0;
+      text-align: center;
+      color: #b7b09f;
+      font-size: 12px;
+    }
+
+    .strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--line);
+    }
+    .strip article {
+      padding: 22px 24px;
+      border-right: 1px solid var(--line);
+    }
+    .strip article:last-child { border-right: 0; }
+    .strip strong { display: block; font-size: 18px; }
+    .strip span { color: var(--muted); font-size: 13px; }
+
+    section { scroll-margin-top: 72px; }
+    .block {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 80px 28px;
+    }
+    .kicker {
+      font-family: var(--num);
+      color: #8a5a00;
+      letter-spacing: 0.14em;
+      font-size: 13px;
+      margin: 0 0 8px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4vw, 42px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+    }
+    .intro { max-width: 40em; color: #3c4034; margin: 0 0 32px; }
+
+    .split {
+      display: grid;
+      grid-template-columns: 0.85fr 1.15fr;
+      gap: 48px;
+    }
+    .rule-list { list-style: none; margin: 0; padding: 0; }
+    .rule-list li {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 12px;
+      padding: 16px 0;
+      border-top: 1px solid var(--line);
+    }
+    .rule-list b {
+      font-family: var(--num);
+      color: #8a5a00;
+      font-size: 18px;
+    }
+    .rule-list strong { display: block; }
+    .rule-list p { margin: 4px 0 0; color: var(--muted); }
+
+    .sheet {
+      background: var(--ink);
+      color: var(--paper);
+    }
+    .sheet .kicker { color: var(--amber); }
+    .sheet .intro { color: #d9d2c3; }
+    .spec {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 28px;
+      align-items: start;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 15px;
+    }
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      padding: 14px 12px;
+      border-bottom: 1px solid rgba(243, 239, 228, 0.16);
+    }
+    th { width: 28%; color: var(--amber); font-weight: 700; }
+    .code-card {
+      border: 1px solid rgba(255, 193, 7, 0.4);
+      padding: 22px;
+      background: #1a2114;
+    }
+    .code-card p { margin: 0 0 10px; color: #d9d2c3; }
+    .sample {
+      font-family: var(--num);
+      font-size: 28px;
+      letter-spacing: 0.12em;
+      color: var(--amber);
+      margin: 8px 0 14px;
+    }
+    .alpha {
+      font-family: var(--num);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: #f4f0e6;
+      word-break: break-all;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 1fr;
+      gap: 16px;
+    }
+    .card {
+      background: #fffdf8;
+      border: 1px solid var(--line);
+      padding: 22px;
+      min-height: 180px;
+    }
+    .card.wide { grid-column: 1 / 2; grid-row: 1 / 3; background: var(--ink); color: var(--paper); }
+    .card h3 { margin: 0 0 8px; font-size: 22px; }
+    .card p { margin: 0; color: var(--muted); }
+    .card.wide p { color: #d9d2c3; }
+    .tag {
+      display: inline-block;
+      margin-bottom: 12px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: #8a5a00;
+    }
+    .card.wide .tag { color: var(--amber); }
+
+    .install {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      border: 1px solid var(--ink);
+    }
+    .ticket {
+      background: var(--amber);
+      color: var(--amber-ink);
+      padding: 28px 24px;
+    }
+    .ticket .size {
+      font-family: var(--num);
+      font-size: 56px;
+      line-height: 0.9;
+      margin: 8px 0;
+    }
+    .steps { margin: 0; padding: 8px 8px 8px 28px; }
+    .steps li { margin: 12px 0; }
+    .steps a { color: #8a5a00; }
+
+    .two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+    .panel {
+      background: #fffdf8;
+      border-top: 6px solid var(--amber);
+      padding: 24px;
+    }
+    .panel h3 { margin: 0 0 8px; }
+    .panel table th, .panel table td { border-bottom-color: var(--line); }
+    .panel th { color: #8a5a00; }
+    pre {
+      margin: 0;
+      padding: 18px;
+      background: var(--ink);
+      color: #f4f0e6;
+      overflow: auto;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    code { font-family: Consolas, "Cascadia Mono", monospace; }
+
+    .notes { margin: 0; padding-left: 18px; }
+    .notes li { margin: 8px 0; }
+
+    footer {
+      background: var(--ink);
+      color: #d9d2c3;
+    }
+    .foot-main {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 48px 28px 28px;
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .foot-main a { color: var(--amber); }
+    .friends {
+      border-top: 6px solid var(--amber);
+      background: #fffdf8;
+      color: var(--ink);
+      padding: 22px 28px 28px;
+    }
+    .friends-inner {
+      max-width: var(--max);
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 12px 28px;
+    }
+    .friends-label {
+      margin: 0;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+    }
+    .friends a {
+      color: #8a5a00;
+      font-weight: 700;
+      text-underline-offset: 3px;
+    }
+    .friends .url {
+      font-family: var(--num);
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 900px) {
+      .hero-inner, .split, .spec, .grid, .install, .two, .strip {
+        grid-template-columns: 1fr;
+      }
+      .card.wide { grid-column: auto; grid-row: auto; }
+      .strip article { border-right: 0; border-bottom: 1px solid var(--line); }
+      .menu-btn { display: inline-flex; }
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: 58px;
+        left: 0;
+        right: 0;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+        background: #12160d;
+        padding: 8px 0 16px;
+        border-bottom: 1px solid rgba(255, 193, 7, 0.28);
+      }
+      .nav-links.open { display: flex; }
+      .nav-links a { padding: 12px 28px; width: 100%; }
+      .phone { box-shadow: 8px 10px 0 var(--amber); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="nav">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#ffc107"/>
+        <rect x="4" y="8" width="6.2" height="8" rx="1.2" fill="#546380"/>
+        <rect x="12.9" y="8" width="6.2" height="8" rx="1.2" fill="#546380"/>
+        <rect x="21.8" y="8" width="6.2" height="8" rx="1.2" fill="#546380"/>
+        <rect x="4" y="19.2" width="24" height="2.2" fill="#12160d"/>
+      </svg>
+      水印相机
+    </a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
+    <nav class="nav-links" id="nav-links">
+      <a href="#features">功能</a>
+      <a href="#antifake">防伪</a>
+      <a href="#privacy">隐私</a>
+      <a href="#install">安装</a>
+      <a href="#build">源码</a>
+      <a href="#links">友情链接</a>
+      <a class="nav-cta" href="https://github.com/solivansprvill-droid/shuiyin-camera/raw/main/release/watermark-camera.apk">下载 APK</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-inner">
+        <div>
+          <div class="eyebrow">
+            <span class="chip">v3.6.1</span>
+            <span class="chip">ANDROID 10+</span>
+            <span class="chip">MIT</span>
+          </div>
+          <h1>取景的时候，<br>水印已经在了。</h1>
+          <p class="lede">开源、无广告、无会员的安卓工作打卡相机。时间、地点、经纬度和防伪码直接叠在取景画面上，按快门即保存。照片不上传，校验记录只留在本机。</p>
+          <div class="actions">
+            <a class="btn btn-amber" href="https://github.com/solivansprvill-droid/shuiyin-camera/raw/main/release/watermark-camera.apk">下载 APK</a>
+            <a class="btn btn-ghost" href="https://github.com/solivansprvill-droid/shuiyin-camera">GitHub 源码</a>
+          </div>
+          <p class="fine">安装包约 49 KB。包名 com.shengli.watermark。成片竖拍 1728×2304，横拍 2304×1728。</p>
+        </div>
+        <div class="phone-wrap">
+          <div>
+            <div class="phone" aria-hidden="true">
+              <div class="topbar"><span>水印相机</span><span class="ghost-btn">查验</span></div>
+              <div class="vf">
+                <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="施工现场示意">
+                  <defs>
+                    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#7f97ab"/>
+                      <stop offset="52%" stop-color="#d2b98a"/>
+                      <stop offset="100%" stop-color="#8a6a3e"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="300" height="400" fill="url(#sky)"/>
+                  <rect x="0" y="286" width="300" height="114" fill="#6a5336"/>
+                  <rect x="18" y="168" width="54" height="150" fill="#3e4a58"/>
+                  <rect x="28" y="182" width="14" height="18" fill="#c9b48a"/>
+                  <rect x="48" y="182" width="14" height="18" fill="#c9b48a"/>
+                  <rect x="28" y="210" width="14" height="18" fill="#c9b48a"/>
+                  <rect x="48" y="210" width="14" height="18" fill="#c9b48a"/>
+                  <rect x="86" y="124" width="78" height="194" fill="#2f3844"/>
+                  <rect x="98" y="142" width="18" height="22" fill="#e6d3a4"/>
+                  <rect x="124" y="142" width="18" height="22" fill="#e6d3a4"/>
+                  <rect x="98" y="174" width="18" height="22" fill="#e6d3a4"/>
+                  <rect x="124" y="174" width="18" height="22" fill="#e6d3a4"/>
+                  <rect x="98" y="206" width="18" height="22" fill="#e6d3a4"/>
+                  <rect x="178" y="198" width="92" height="120" fill="#4d4336"/>
+                  <path d="M214 78 L214 198 M188 96 H250 M196 96 L214 78 L232 96" fill="none" stroke="#1d242c" stroke-width="4"/>
+                  <rect x="40" y="312" width="150" height="46" fill="#3f3428"/>
+                  <rect x="52" y="300" width="8" height="28" fill="#d7c4a2"/>
+                  <rect x="70" y="292" width="8" height="36" fill="#d7c4a2"/>
+                  <rect x="88" y="304" width="8" height="24" fill="#d7c4a2"/>
+                  <rect x="206" y="330" width="70" height="18" fill="#ffc107"/>
+                </svg>
+                <div class="wm-left">
+                  <div class="time-row">
+                    <div class="tbox" id="hh">08</div><div class="colon">:</div>
+                    <div class="tbox" id="mm">30</div><div class="colon">:</div>
+                    <div class="tbox" id="ss">00</div>
+                  </div>
+                  <div class="wm-date" id="wm-date">2026-11-21 星期六</div>
+                  <div class="yline"></div>
+                  <div class="wm-row"><span>⌖</span><span>城建安置房项目 · 3 号楼基坑</span></div>
+                  <div class="wm-row"><span></span><span>经纬度 120.155070°E 30.274150°N</span></div>
+                  <div class="wm-row"><span></span><span>基础底板浇筑</span></div>
+                  <div class="wm-row"><span>▣</span><span>水印相机已验证照片真实性</span></div>
+                </div>
+                <div class="wm-right">
+                  <div class="brand-name">水印相机</div>
+                  <div class="badge">真实时间</div>
+                  <div class="fake-code">防伪 K7M4P2QX9HNR</div>
+                </div>
+              </div>
+              <div class="status-line">已定位 120.155070°E 30.274150°N</div>
+              <div class="bottombar">
+                <div class="thumb"></div>
+                <div class="shutter"></div>
+                <div class="edit-text"><b>Aa</b><small>编辑文字</small></div>
+              </div>
+            </div>
+            <p class="caption">界面示意。水印版式、按钮文案与应用一致，画面不是实拍。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="strip">
+      <article><strong>无广告</strong><span>没有广告、统计或推送 SDK</span></article>
+      <article><strong>无会员</strong><span>功能不锁在付费墙后面</span></article>
+      <article><strong>不上传</strong><span>照片和校验记录都留在本机</span></article>
+      <article><strong>时间不可改</strong><span>水印时间取拍摄时间</span></article>
+    </div>
+
+    <section id="features">
+      <div class="block">
+        <div class="split">
+          <div>
+            <p class="kicker">01 / 取景</p>
+            <h2>水印不是事后贴上去的。</h2>
+            <p class="intro">应用内直接取景。水印实时叠在画面上，和成片用同一套绘制。点水印或右下角「编辑文字」，改地点和文字，再按快门。</p>
+          </div>
+          <ol class="rule-list">
+            <li><b>01</b><div><strong>方块时间</strong><p>左下角时、分、秒分格显示，下面是日期和星期，一条黄线隔开地点。</p></div></li>
+            <li><b>02</b><div><strong>地点与经纬度</strong><p>定位图标加地址。经纬度为 WGS84，可选择显示。自定义文字最多 5 行，下次打开还在。</p></div></li>
+            <li><b>03</b><div><strong>右下角标识</strong><p>品牌名「水印相机」、「真实时间」白标签。只有真实定位且地址未改时，才出现 12 位防伪码。</p></div></li>
+            <li><b>04</b><div><strong>常用地点</strong><p>地点可手输，也可从常用地点里选，或一键恢复定位地址。手选地点不带「已验证」，也不加修改标记。</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="antifake" class="sheet">
+      <div class="block">
+        <p class="kicker">02 / 防伪</p>
+        <h2>改过的地点，不发防伪码。</h2>
+        <p class="intro">防伪不是一张永远能在网上验的公章。它只证明：这张照片由这台手机、在真实定位且地址未改的情况下拍下，并且记录还在这台手机里。</p>
+        <div class="spec">
+          <table>
+            <tbody>
+              <tr><th>时间</th><td>取相机拍摄时间，不能修改。</td></tr>
+              <tr><th>已验证</th><td>只有「真实定位 + 地址未修改」才显示「水印相机已验证照片真实性」和防伪码。</td></tr>
+              <tr><th>手选地点</th><td>不显示这两项，也不显示任何修改标记。</td></tr>
+              <tr><th>模拟定位</th><td>检测到模拟位置时忽略该位置。</td></tr>
+              <tr><th>算法</th><td>本机随机密钥对「原图哈希 + 时间 + 经纬度 + 地址」做 HMAC-SHA256，取 60 位，编码成 12 位字符。</td></tr>
+              <tr><th>查验</th><td>在应用里输入照片右下角的 12 位码。记录一致，或提示本机无此记录。清除应用数据后无法再验。</td></tr>
+            </tbody>
+          </table>
+          <aside class="code-card">
+            <p>照片右下角看到的是 12 位码，不是一长串十六进制。</p>
+            <div class="sample">K7M4P2QX9HNR</div>
+            <p>字符集去掉了容易看错的 0、1、O、I：</p>
+            <div class="alpha">23456789ABCDEFGHJKLMNPQRSTUVWXYZ</div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="block">
+        <p class="kicker">03 / 成片</p>
+        <h2>拍完还能加字，相册按日期收着。</h2>
+        <div class="grid">
+          <article class="card wide">
+            <span class="tag">4:3</span>
+            <h3>尺寸与马克一致。</h3>
+            <p>竖拍 1728×2304，横拍 2304×1728，JPEG 质量 99。手机横过来时，取景框里的水印自动转正，成片是横图，水印沿横图底边排。</p>
+          </article>
+          <article class="card">
+            <span class="tag">拍后</span>
+            <h3>Aa 加字</h3>
+            <p>在照片上添加文字，按住拖到任意位置。点文字可改内容、换颜色、调字号或删除，确认后保存。</p>
+          </article>
+          <article class="card">
+            <span class="tag">相册</span>
+            <h3>我的照片</h3>
+            <p>点左下角缩略图，按日期分组浏览本应用拍的照片。大图可左右滑、加字、分享、删除。已保存的照片加字后另存为新图，原图不动。</p>
+          </article>
+          <article class="card">
+            <span class="tag">保存</span>
+            <h3>Pictures/水印相机</h3>
+            <p>文件名如 水印相机_yyyyMMdd_HHmmss.jpg。不申请存储权限。</p>
+          </article>
+          <article class="card">
+            <span class="tag">查验</span>
+            <h3>顶栏就能验</h3>
+            <p>输入 12 位防伪码。不是本机生成的，或应用数据已清除，会提示本机无此记录。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <div class="block">
+        <p class="kicker">04 / 权限</p>
+        <h2>只要相机、定位和网络。</h2>
+        <div class="two">
+          <div class="panel">
+            <h3>权限用来做什么</h3>
+            <table>
+              <tbody>
+                <tr><th>相机</th><td>应用内取景拍照。</td></tr>
+                <tr><th>定位</th><td>水印里的地点和经纬度。</td></tr>
+                <tr><th>网络</th><td>系统 Geocoder 反查地址。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="panel">
+            <h3>它不做什么</h3>
+            <ul class="notes">
+              <li>不申请存储权限。</li>
+              <li>不含广告、统计或推送 SDK。</li>
+              <li>不上传照片。</li>
+              <li>没有第三方平台的防伪校验码。单位如果指定了某款打卡 App，以单位要求为准。</li>
+              <li>部分国产系统没有谷歌服务时，地址可能反查失败，这时水印只显示经纬度，也可以手动填写。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="block">
+        <p class="kicker">05 / 安装</p>
+        <h2>一个 APK，Android 10 就能装。</h2>
+        <div class="install">
+          <div class="ticket">
+            <div>release/watermark-camera.apk</div>
+            <div class="size">49KB</div>
+            <div>versionName 3.6.1<br>minSdk 29 · targetSdk 34</div>
+          </div>
+          <div class="panel" style="border-top:0">
+            <ol class="steps">
+              <li>下载 <a href="https://github.com/solivansprvill-droid/shuiyin-camera/raw/main/release/watermark-camera.apk">watermark-camera.apk</a>。</li>
+              <li>在手机上允许「安装未知来源应用」。</li>
+              <li>安装后授予相机和定位。定位未授权时，仍可手动填写地址，但那样的照片没有防伪码。</li>
+              <li>拍完到相册的 Pictures/水印相机 查看。</li>
+            </ol>
+            <p><a class="btn btn-ink" href="https://github.com/solivansprvill-droid/shuiyin-camera/raw/main/release/watermark-camera.apk">下载 APK</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="build">
+      <div class="block">
+        <p class="kicker">06 / 源码</p>
+        <h2>不需要 Gradle。</h2>
+        <p class="intro">JDK 17，加上 Android SDK 里的 android.jar、d8、aapt2、zipalign 和 apksigner。首次构建会生成本地签名文件 release.keystore，已在 .gitignore 中忽略。许可 MIT。</p>
+        <pre><code>export ANDROID_JAR=.../platforms/android-34/android.jar
+export LAMBDA_JAR=.../build-tools/34.0.0/core-lambda-stubs.jar
+export D8_JAR=.../build-tools/34.0.0/lib/d8.jar
+export APKSIGNER_JAR=.../build-tools/34.0.0/lib/apksigner.jar
+export AAPT2=.../build-tools/34.0.0/aapt2
+export ZIPALIGN=.../build-tools/34.0.0/zipalign
+./build.sh</code></pre>
+        <p class="fine" style="color:var(--muted)">源码仓库：<a href="https://github.com/solivansprvill-droid/shuiyin-camera">github.com/solivansprvill-droid/shuiyin-camera</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="foot-main">
+      <div>
+        <strong>水印相机</strong>
+        <p>开源安卓打卡水印相机。本页根据仓库 README 与源码整理。</p>
+      </div>
+      <div>
+        <a href="https://github.com/solivansprvill-droid/shuiyin-camera">源码</a><br>
+        <a href="https://github.com/solivansprvill-droid/shuiyin-camera/blob/main/LICENSE">MIT License</a>
+      </div>
+    </div>
+    <div class="friends" id="links">
+      <div class="friends-inner">
+        <p class="friends-label">友情链接</p>
+        <a href="https://wzyp.cn/shop/86CA7TA7" target="_blank" rel="noopener noreferrer">人工智能小铺</a>
+        <span class="url">https://wzyp.cn/shop/86CA7TA7</span>
+      </div>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var btn = document.querySelector(".menu-btn");
+      var nav = document.getElementById("nav-links");
+      btn.addEventListener("click", function () {
+        var open = nav.classList.toggle("open");
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      nav.addEventListener("click", function (e) {
+        if (e.target.tagName === "A") {
+          nav.classList.remove("open");
+          btn.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      var weeks = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+      function tick() {
+        var now = new Date();
+        var parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Shanghai",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23",
+          weekday: "short"
+        }).formatToParts(now);
+        var get = function (t) {
+          var found = parts.filter(function (p) { return p.type === t; })[0];
+          return found ? found.value : "";
+        };
+        document.getElementById("hh").textContent = get("hour");
+        document.getElementById("mm").textContent = get("minute");
+        document.getElementById("ss").textContent = get("second");
+        var y = Number(get("year"));
+        var m = Number(get("month"));
+        var d = Number(get("day"));
+        var local = new Date(Date.UTC(y, m - 1, d));
+        document.getElementById("wm-date").textContent =
+          get("year") + "-" + get("month") + "-" + get("day") + " " + weeks[local.getUTCDay()];
+      }
+      tick();
+      setInterval(tick, 1000);
+    })();
+  </script>
+</body>
+</html>

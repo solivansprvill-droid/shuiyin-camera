@@ -37,7 +37,9 @@ public class PhotoEditor {
 
     private final Activity act;
     private final FrameLayout root;
-    private final Bitmap photo;
+    private Bitmap photo;
+    private String discardMsg = "放弃这张照片？";
+    private String discardBtn = "放弃";
     private final OnSave onSave;
     private final Runnable onCancel;
 
@@ -51,6 +53,13 @@ public class PhotoEditor {
         this.photo = photo;
         this.onSave = onSave;
         this.onCancel = onCancel;
+    }
+
+    /** 从相册打开已保存的照片加字时，放弃提示改成「放弃修改」。 */
+    public PhotoEditor forSavedPhoto() {
+        discardMsg = "放弃这次加的文字？原图不会改动。";
+        discardBtn = "放弃修改";
+        return this;
     }
 
     /** 返回键：编辑页打开时先问是否放弃。 */
@@ -86,6 +95,7 @@ public class PhotoEditor {
         ImageView iv = new ImageView(act);
         iv.setScaleType(ImageView.ScaleType.FIT_XY);
         int pw = Math.min(photo.getWidth(), 1600);
+        if (photo.getConfig() == Bitmap.Config.HARDWARE) photo = photo.copy(Bitmap.Config.ARGB_8888, true);
         iv.setImageBitmap(Bitmap.createScaledBitmap(photo, pw, pw * photo.getHeight() / photo.getWidth(), true));
         stage.addView(iv, new FrameLayout.LayoutParams(-1, -1));
 
@@ -99,7 +109,7 @@ public class PhotoEditor {
         LinearLayout bar = new LinearLayout(act);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(16), 0, dp(16), 0);
-        Button cancel = btn("放弃", "#333333");
+        Button cancel = btn(discardBtn, "#333333");
         cancel.setOnClickListener(v -> confirmDiscard());
         Button add = btn("Aa 加字", "#333333");
         add.setOnClickListener(v -> editSticker(null));
@@ -120,8 +130,8 @@ public class PhotoEditor {
 
     private void confirmDiscard() {
         new AlertDialog.Builder(act)
-                .setMessage("放弃这张照片？")
-                .setPositiveButton("放弃", (d, w) -> close(true))
+                .setMessage(discardMsg)
+                .setPositiveButton(discardBtn, (d, w) -> close(true))
                 .setNegativeButton("继续编辑", null)
                 .show();
     }
@@ -202,7 +212,24 @@ public class PhotoEditor {
                 })
                 .setNegativeButton("取消", null);
         if (existing != null) b.setNeutralButton("删除", (d, w) -> removeSticker(existing));
-        b.show();
+        AlertDialog dlg = b.create();
+        // 全屏主题下部分系统不自动弹键盘，导致「加字」点了没法输入：强制弹出
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+                    | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        dlg.setOnShowListener(x -> {
+            in.requestFocus();
+            in.setSelection(in.getText().length());
+            in.postDelayed(() -> {
+                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
+                        act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(in, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            }, 120);
+        });
+        dlg.show();
     }
 
     private TextView newSticker() {
@@ -269,6 +296,12 @@ public class PhotoEditor {
 
     // ---------- 保存 ----------
     private void save() {
+        // 从相册解码的图默认不可写，直接 new Canvas 会崩溃
+        if (!photo.isMutable()) {
+            Bitmap m = photo.copy(Bitmap.Config.ARGB_8888, true);
+            photo.recycle();
+            photo = m;
+        }
         float scale = photo.getWidth() / (float) stage.getWidth();
         Canvas c = new Canvas(photo);
         for (TextView tv : stickers) {
